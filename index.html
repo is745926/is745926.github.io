@@ -1,707 +1,346 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>水族燈控制面板 (雙燈同步版)</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        /* 隱藏數字輸入框的上下箭頭 */
-        input[type=number]::-webkit-inner-spin-button, 
-        input[type=number]::-webkit-outer-spin-button { 
-            -webkit-appearance: none; 
-            margin: 0; 
-        }
-        input[type=number] {
-            -moz-appearance: textfield;
-        }
-        
-        /* 自訂拉動條樣式 */
-        input[type=range] {
-            -webkit-appearance: none;
-            background: transparent;
-        }
-        input[type=range]:focus {
-            outline: none;
-        }
-        input[type=range]::-webkit-slider-runnable-track {
-            width: 100%;
-            height: 8px;
-            cursor: pointer;
-            border-radius: 4px;
-            background: #374151; /* gray-700 */
-        }
-        input[type=range]::-webkit-slider-thumb {
-            height: 20px;
-            width: 20px;
-            border-radius: 50%;
-            background: #ffffff;
-            cursor: pointer;
-            -webkit-appearance: none;
-            margin-top: -6px;
-            box-shadow: 0 0 5px rgba(0,0,0,0.5);
-        }
-        #slider-r::-webkit-slider-runnable-track { background: linear-gradient(to right, #7f1d1d, #ef4444); }
-        #slider-g::-webkit-slider-runnable-track { background: linear-gradient(to right, #14532d, #22c55e); }
-        #slider-b::-webkit-slider-runnable-track { background: linear-gradient(to right, #1e3a8a, #3b82f6); }
-
-        /* 隱藏捲動條 */
-        ::-webkit-scrollbar {
-            display: none;
-        }
-
-        .mode-btn.active, .bright-btn.active {
-            background-color: #2563eb !important;
-            color: #fff !important;
-            box-shadow: 0 0 0 2px #93c5fd;
-        }
-        .profile-btn {
-            position: relative;
-        }
-        .profile-btn .delete-x {
-            display: none;
-            position: absolute;
-            top: -6px;
-            right: -6px;
-            width: 18px;
-            height: 18px;
-            background: #ef4444;
-            color: white;
-            border-radius: 50%;
-            font-size: 12px;
-            line-height: 18px;
-            text-align: center;
-            cursor: pointer;
-        }
-        .profile-btn:hover .delete-x,
-        .profile-btn:active .delete-x {
-            display: block;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>水族燈控制 v3.1（原小程序協定還原＋實驗面板）</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:16px;background:#f4f6f8;color:#222}
+.card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 4px #0002}
+button{padding:8px 14px;border-radius:8px;border:1px solid #bbb;background:#fff;cursor:pointer}
+button.on{background:#10c3a6;color:#fff;border-color:#10c3a6}
+.modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+label{display:block;margin:10px 0 4px}
+input[type=range]{width:70%;vertical-align:middle}
+#log{white-space:pre-wrap;font-family:monospace;font-size:12px;background:#111;color:#9f9;padding:10px;border-radius:8px;max-height:300px;overflow:auto}
+.state{font-size:14px;line-height:1.7}
+</style>
 </head>
-<body class="bg-gray-900 text-gray-100 font-sans antialiased pb-12 selection:bg-gray-700">
+<body>
+<h2>水族燈控制 v3.1</h2>
+<p>依原小程序「万物亿联」LBY003 協定還原：連線自動校時（5001）、查詢狀態（3004）、RGB 範圍 0–200。</p>
 
-    <!-- 浮動提示框 -->
-    <div id="toast" class="fixed top-5 left-1/2 transform -translate-x-1/2 z-50 bg-gray-700 text-white px-4 py-2 rounded-lg shadow-lg opacity-0 transition-opacity duration-300 pointer-events-none whitespace-nowrap">
-        提示訊息
-    </div>
+<div class="card">
+  <button id="conn1">連線燈 1</button>
+  <button id="conn2">連線燈 2</button>
+  <span id="connState">未連線</span>
+  <div class="state" id="lampState">尚無狀態（連線後自動讀取）</div>
+  <label><input type="checkbox" id="sendLoc"> 連線時送經緯度（3238，原小程序行為，需定位權限）</label>
+</div>
 
-    <div class="max-w-md mx-auto p-4 space-y-5">
-        
-        <!-- 連線區域 (雙燈) -->
-        <div class="bg-gray-800 rounded-2xl p-4 shadow-lg border border-gray-700">
-            <h2 class="text-lg font-bold mb-3 flex items-center">
-                <svg class="w-5 h-5 mr-2 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
-                藍牙連線 (雙燈同步)
-            </h2>
-            <div class="grid grid-cols-2 gap-3">
-                <div class="flex flex-col gap-2">
-                    <button id="btn-lamp1" class="bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-xl font-medium transition flex justify-center items-center" onclick="connectBluetooth('lamp1', SERVICE_UUID, '燈 1')">
-                        連線 燈 1
-                    </button>
-                    <div id="status-lamp1" class="text-sm text-gray-400 text-center font-medium">未連線</div>
-                </div>
-                <div class="flex flex-col gap-2">
-                    <button id="btn-lamp2" class="bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-xl font-medium transition flex justify-center items-center" onclick="connectBluetooth('lamp2', SERVICE_UUID, '燈 2')">
-                        連線 燈 2
-                    </button>
-                    <div id="status-lamp2" class="text-sm text-gray-400 text-center font-medium">未連線</div>
-                </div>
-            </div>
-        </div>
+<div class="card">
+  <h3>開關 / 模式</h3>
+  <button id="powerBtn">開關</button>
+  <div class="modes" id="modes"></div>
+  <label>亮度 <span id="briVal">4</span>（1–10）</label>
+  <input type="range" id="bri" min="1" max="10" step="1" value="4">
+</div>
 
-        <!-- 總開關 -->
-        <div class="bg-gray-800 rounded-2xl p-4 shadow-lg border border-gray-700">
-            <h2 class="text-lg font-bold mb-3">總開關</h2>
-            <p class="text-xs text-gray-400 mb-3">定時時段外開燈會暫時解除定時並強制點亮；關燈後可按「恢復定時」還原原始排程，UI 中的時間設定不會被清除。</p>
-            <div class="grid grid-cols-3 gap-3">
-                <button class="bg-green-600 hover:bg-green-700 py-3 rounded-xl font-bold text-lg shadow-md transition" onclick="forceOn()">開燈</button>
-                <button class="bg-red-600 hover:bg-red-700 py-3 rounded-xl font-bold text-lg shadow-md transition" onclick="sendCommand('fe0100043203a100', '關燈')">關燈</button>
-                <button class="bg-amber-600 hover:bg-amber-700 py-3 rounded-xl font-bold text-sm shadow-md transition" onclick="restoreTimer()">恢復定時</button>
-            </div>
-        </div>
+<div class="card">
+  <h3>定時</h3>
+  <label>開燈 <input type="time" id="onTime" value="16:00"></label>
+  <label>關燈 <input type="time" id="offTime" value="00:00"></label>
+  <button id="sendTimer">送出定時</button>
+  <small>原介面無清除定時；不要送 00:00–00:00 當清除。</small>
+</div>
 
-        <!-- 燈種模式 -->
-        <div class="bg-gray-800 rounded-2xl p-4 shadow-lg border border-gray-700">
-            <h2 class="text-lg font-bold mb-3">預設燈種</h2>
-            <div class="grid grid-cols-4 gap-2" id="mode-grid">
-                <!-- 動態生成模式按鈕 -->
-            </div>
-        </div>
+<div class="card">
+  <h3>調色 Color grading（每通道 0–200，步進 20）</h3>
+  <label>R <span id="rVal">200</span></label><input type="range" id="r" min="0" max="200" step="20" value="200">
+  <label>G <span id="gVal">200</span></label><input type="range" id="g" min="0" max="200" step="20" value="200">
+  <label>B <span id="bVal">200</span></label><input type="range" id="b" min="0" max="200" step="20" value="200">
+  <div><button id="sendRgb">送出調色</button></div>
+</div>
 
-        <!-- 亮度設定 -->
-        <div class="bg-gray-800 rounded-2xl p-4 shadow-lg border border-gray-700">
-            <h2 class="text-lg font-bold mb-3">亮度設定 (1~10)</h2>
-            <div class="grid grid-cols-5 gap-2" id="brightness-grid">
-                <!-- 動態生成亮度按鈕 -->
-            </div>
-        </div>
+<div class="card">
+  <h3>設定檔</h3>
+  <input id="profName" placeholder="設定檔名稱">
+  <button id="saveProf">儲存目前設定</button>
+  <label><input type="checkbox" id="profTimer"> 套用設定檔時一併送定時（預設不送，避免時段外熄燈）</label>
+  <div id="profList"></div>
+</div>
 
-        <!-- 定時設定 -->
-        <div class="bg-gray-800 rounded-2xl p-4 shadow-lg border border-gray-700">
-            <h2 class="text-lg font-bold mb-3">定時設定 (24小時制)</h2>
-            <div class="space-y-4">
-                <div class="flex items-center justify-between">
-                    <span class="text-gray-300">開燈時間</span>
-                    <div class="flex space-x-2">
-                        <select id="on-hh" class="bg-gray-700 text-white rounded px-2 py-1 border border-gray-600 focus:outline-none focus:border-blue-500" onchange="saveLastSettings()"></select>
-                        <span class="text-gray-400 font-bold">:</span>
-                        <select id="on-mm" class="bg-gray-700 text-white rounded px-2 py-1 border border-gray-600 focus:outline-none focus:border-blue-500" onchange="saveLastSettings()"></select>
-                    </div>
-                </div>
-                <div class="flex items-center justify-between">
-                    <span class="text-gray-300">關燈時間</span>
-                    <div class="flex space-x-2">
-                        <select id="off-hh" class="bg-gray-700 text-white rounded px-2 py-1 border border-gray-600 focus:outline-none focus:border-blue-500" onchange="saveLastSettings()"></select>
-                        <span class="text-gray-400 font-bold">:</span>
-                        <select id="off-mm" class="bg-gray-700 text-white rounded px-2 py-1 border border-gray-600 focus:outline-none focus:border-blue-500" onchange="saveLastSettings()"></select>
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-3 pt-2">
-                    <button class="bg-gray-600 hover:bg-gray-500 py-2 rounded-lg font-medium transition" onclick="clearTimer()">清除定時</button>
-                    <button class="bg-blue-600 hover:bg-blue-700 py-2 rounded-lg font-medium transition" onclick="setTimer()">設定定時</button>
-                </div>
-            </div>
-        </div>
+<div class="card">
+  <h3>實驗區（待測試功能，逐項測、看 log 回讀）</h3>
+  <p>每項測試會自動：記錄測前狀態 → 送指令 → 查詢狀態（3004）→ 記錄測後狀態。測完把 log 下載上傳即可。</p>
+  <label>RGB 細調（步進 1，原頁面步進 20）R <span id="frVal">200</span></label><input type="range" id="fr" min="0" max="200" step="1" value="200">
+  <label>G <span id="fgVal">200</span></label><input type="range" id="fg" min="0" max="200" step="1" value="200">
+  <label>B <span id="fbVal">200</span></label><input type="range" id="fb" min="0" max="200" step="1" value="200">
+  <div><button id="sendFineRgb">送出細調 RGB</button>
+  <button id="bri0">亮度 0 測試</button>
+  <button id="briRestore">亮度回 4</button></div>
+  <p>未知欄位探測（送出後自動回讀，燈有異常反應就按還原）：</p>
+  <div id="probeBtns"></div>
+  <div><button id="probeRestore">還原探測前狀態（模式/亮度/RGB/定時）</button></div>
+</div>
 
-        <!-- 調色設定 -->
-        <div class="bg-gray-800 rounded-2xl p-4 shadow-lg border border-gray-700">
-            <div class="flex justify-between items-center mb-4">
-                <h2 class="text-lg font-bold">自訂調色 (RGB)</h2>
-                <div class="flex items-center space-x-2">
-                    <span id="color-hex-display" class="text-sm font-mono text-gray-300 uppercase">#FFFFFF</span>
-                    <div id="color-preview" class="w-8 h-8 rounded-full border-2 border-gray-600 shadow-inner bg-white"></div>
-                </div>
-            </div>
-            
-            <div class="space-y-4">
-                <!-- R -->
-                <div class="flex items-center space-x-3">
-                    <span class="font-bold text-red-500 w-4">R</span>
-                    <input type="range" min="0" max="255" value="255" class="flex-1" id="slider-r" oninput="syncColor('r', 'slider')" onchange="sendColorCommand()">
-                    <input type="number" min="0" max="255" value="255" class="w-16 bg-gray-700 text-center rounded py-1 border border-gray-600 focus:outline-none text-white" id="input-r" oninput="syncColor('r', 'input')" onchange="sendColorCommand()">
-                </div>
-                <!-- G -->
-                <div class="flex items-center space-x-3">
-                    <span class="font-bold text-green-500 w-4">G</span>
-                    <input type="range" min="0" max="255" value="255" class="flex-1" id="slider-g" oninput="syncColor('g', 'slider')" onchange="sendColorCommand()">
-                    <input type="number" min="0" max="255" value="255" class="w-16 bg-gray-700 text-center rounded py-1 border border-gray-600 focus:outline-none text-white" id="input-g" oninput="syncColor('g', 'input')" onchange="sendColorCommand()">
-                </div>
-                <!-- B -->
-                <div class="flex items-center space-x-3">
-                    <span class="font-bold text-blue-500 w-4">B</span>
-                    <input type="range" min="0" max="255" value="255" class="flex-1" id="slider-b" oninput="syncColor('b', 'slider')" onchange="sendColorCommand()">
-                    <input type="number" min="0" max="255" value="255" class="w-16 bg-gray-700 text-center rounded py-1 border border-gray-600 focus:outline-none text-white" id="input-b" oninput="syncColor('b', 'input')" onchange="sendColorCommand()">
-                </div>
-            </div>
+<div class="card"><h3>Log</h3><div id="log"></div><button id="copyLog">複製 log</button> <button id="dlLog">下載 log txt</button></div>
 
-            <!-- 常用儲存顏色 -->
-            <div class="mt-6 pt-4 border-t border-gray-700">
-                <div class="flex justify-between items-center mb-3">
-                    <h3 class="font-medium text-gray-300">常用調色</h3>
-                    <button class="text-xs bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded transition" onclick="saveCurrentColor()">儲存目前顏色</button>
-                </div>
-                <div class="flex flex-wrap gap-3 min-h-[40px]" id="saved-colors-container">
-                    <!-- 動態生成儲存的顏色色塊 -->
-                </div>
-            </div>
-        </div>
+<script>
+"use strict";
+const SERVICE_HINT = "fa879af4-d601-420c-b2b4-07ffb528dde3";
+const MODES = ["金龍燈","綠皮燈","錦鯉燈","紅龍燈","金魚燈","鸚鵡燈","雷龍燈","水草燈","海水燈","日落燈","溪流燈"];
+const $ = id => document.getElementById(id);
+const logEl = $("log");
+function log(m){ logEl.textContent += new Date().toLocaleTimeString() + " " + m + "\n"; logEl.scrollTop = logEl.scrollHeight; }
+const hex = bytes => [...bytes].map(b=>b.toString(16).padStart(2,"0")).join("");
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
 
-        <!-- 常用設定（完整參數檔） -->
-        <div class="bg-gray-800 rounded-2xl p-4 shadow-lg border border-gray-700">
-            <div class="flex justify-between items-center mb-3">
-                <h2 class="text-lg font-bold">常用設定</h2>
-                <button class="bg-blue-600 hover:bg-blue-700 w-9 h-9 rounded-full text-xl font-bold flex items-center justify-center transition" onclick="addProfile()" title="新增設定檔">+</button>
-            </div>
-            <p class="text-xs text-gray-400 mb-3">點擊按鈕立即套用並發送全部參數；雙擊可刪除。</p>
-            <div class="flex flex-wrap gap-2 min-h-[40px]" id="profiles-container">
-                <!-- 動態生成設定檔按鈕 -->
-            </div>
-        </div>
-    </div>
+// frame: fe 01 <len:2byte BE = cmd+payload bytes> <cmd:2> <payload>
+function frame(cmdHex, payloadBytes){
+  const cmd = [parseInt(cmdHex.slice(0,2),16), parseInt(cmdHex.slice(2,4),16)];
+  const len = cmd.length + payloadBytes.length;
+  return new Uint8Array([0xfe,0x01,(len>>8)&255,len&255,...cmd,...payloadBytes]);
+}
+// 3203 + opcode + payload
+const uart = (opHex, payload) => frame("3203", [parseInt(opHex,16), ...payload]);
 
-    <script>
-        // --- 藍牙變數 (雙燈管理) ---
-        const SERVICE_UUID = 'fa879af4-d601-420c-b2b4-07ffb528dde3';
-        const CHAR_UUID = 'b02eaeaa-f6bc-4a7e-bc94-f7b7fc8ded0b';
-        const connections = {
-            lamp1: { device: null, characteristic: null },
-            lamp2: { device: null, characteristic: null }
-        };
+class Lamp {
+  constructor(slot){ this.slot=slot; this.device=null; this.writeChar=null; this.queue=Promise.resolve(); this.rxBuf=[]; this.state=null; this.productId=""; }
+  async connect(){
+    this.device = await navigator.bluetooth.requestDevice({
+      filters:[{namePrefix:"LBY"}],
+      optionalServices:[SERVICE_HINT]
+    });
+    log(`燈${this.slot} 選擇裝置 ${this.device.name} id=${this.device.id.slice(0,8)}…`);
+    const server = await this.device.gatt.connect();
+    const services = await server.getPrimaryServices();
+    // 原小程序：找 uuid 第 4-8 字元為 9AF4 的 service
+    const svc = services.find(s=>s.uuid.slice(4,8).toUpperCase()==="9AF4") || services[0];
+    log(`燈${this.slot} service=${svc.uuid}`);
+    const chars = await svc.getCharacteristics();
+    for(const c of chars){
+      log(`  char ${c.uuid} write=${c.properties.write} writeNR=${c.properties.writeWithoutResponse} notify=${c.properties.notify} indicate=${c.properties.indicate}`);
+      if(c.properties.write || c.properties.writeWithoutResponse) this.writeChar = c;
+      if(c.properties.notify || c.properties.indicate){
+        await c.startNotifications();
+        c.addEventListener("characteristicvaluechanged", e=>this.onNotify(new Uint8Array(e.target.value.buffer)));
+      }
+    }
+    if(!this.writeChar) throw new Error("找不到可寫入特徵值");
+    this.device.addEventListener("gattserverdisconnected", ()=>{ log(`燈${this.slot} 已斷線`); updateConnState(); });
+    // 原小程序 notifySuccess 順序：sleep500 -> 5011 查產品 -> sleep100 -> 5001 校時
+    await sleep(500);
+    await this.send(frame("5011",[]), "5011 查產品/版本");
+    await sleep(100);
+    await this.send(frame("5001",[...clockAscii()]), "5001 校時");
+    // 進入控制頁 onShow：3004 查狀態；onReady：3238 經緯度（可選）
+    await this.send(frame("3004",[]), "3004 查狀態");
+    if($("sendLoc").checked) this.sendLocation();
+    updateConnState();
+  }
+  sendLocation(){
+    navigator.geolocation?.getCurrentPosition(async pos=>{
+      const lon = float32be(pos.coords.longitude), lat = float32be(pos.coords.latitude);
+      await this.send(frame("3238",[...lon,...lat]), "3238 經緯度");
+    }, err=>log("定位失敗，略過 3238: "+err.message));
+  }
+  send(bytes, label){
+    this.queue = this.queue.then(async ()=>{
+      log(`燈${this.slot} TX ${label||""} ${hex(bytes)}`);
+      if(this.writeChar.properties.write) await this.writeChar.writeValueWithResponse(bytes);
+      else await this.writeChar.writeValueWithoutResponse(bytes);
+      await sleep(120);
+    }).catch(e=>log(`燈${this.slot} TX 失敗 ${label||""}: ${e.message}`));
+    return this.queue;
+  }
+  onNotify(bytes){
+    log(`燈${this.slot} RX ${hex(bytes)}`);
+    this.rxBuf.push(...bytes);
+    // 依原小程序重組：fe01 + len(2) + cmd(2) + payload，總長 4+len
+    while(this.rxBuf.length >= 4){
+      if(!(this.rxBuf[0]===0xfe && this.rxBuf[1]===0x01)){ this.rxBuf.shift(); continue; }
+      const len = (this.rxBuf[2]<<8) | this.rxBuf[3];
+      if(this.rxBuf.length < 4+len) break;
+      const pkt = this.rxBuf.splice(0, 4+len);
+      this.onPacket(pkt);
+    }
+  }
+  onPacket(pkt){
+    const cmd = hex(pkt.slice(4,6)), payload = pkt.slice(6);
+    if(cmd==="3202") this.onState(payload);
+    else if(cmd==="5012"){
+      // payload: [len][productId ascii][len][version ascii]，長度含長度位元組本身
+      let o=0; const l1=payload[o]; this.productId=String.fromCharCode(...payload.slice(o+1,o+l1)); o+=l1;
+      const l2=payload[o]; const ver=String.fromCharCode(...payload.slice(o+1,o+l2));
+      log(`燈${this.slot} productId=${this.productId} version=V${ver}`);
+      updateConnState();
+    } else log(`燈${this.slot} 未處理回報 cmd=${cmd} payload=${hex(payload)}`);
+  }
+  onState(p){
+    // B0 bits(a1=bit0 開關) B1 B2(低 nibble=c1 模式) B3=d1 亮度 B4-7 定時 onH onM offH offM B8-10 RGB(0-200)
+    this.state = {
+      power: p[0]&1, mode: p[2]&0x0f, brightness: p[3],
+      onH:p[4], onM:p[5], offH:p[6], offM:p[7], r:p[8], g:p[9], b:p[10],
+      bits: [...Array(8)].map((_,i)=>(p[0]>>i)&1),
+      bFields: [p[1]&3,(p[1]>>2)&3,(p[1]>>4)&3,(p[1]>>6)&3],
+      c2: (p[2]>>4)&0x0f,
+      raw: hex(p)
+    };
+    log(`燈${this.slot} 狀態 ${JSON.stringify(this.state)}`);
+    renderState();
+  }
+}
+function clockAscii(){
+  const d=new Date(), p=(n,w)=>String(n).padStart(w,"0");
+  const s = p(d.getFullYear(),4)+p(d.getMonth()+1,2)+p(d.getDate(),2)+p(d.getHours(),2)+p(d.getMinutes(),2)+p(d.getSeconds(),2);
+  return [...s].map(ch=>ch.charCodeAt(0));
+}
+function float32be(v){
+  const buf=new ArrayBuffer(4); new DataView(buf).setFloat32(0, Math.round(v*100)/100, false);
+  return new Uint8Array(buf);
+}
 
-        // --- 介面資料 ---
-        const modes = [
-            { name: '金龍燈', hex: '01' }, { name: '綠皮燈', hex: '02' },
-            { name: '錦鯉燈', hex: '03' }, { name: '紅龍燈', hex: '04' },
-            { name: '金魚燈', hex: '05' }, { name: '鸚鵡燈', hex: '06' },
-            { name: '雷龍燈', hex: '07' }, { name: '水草燈', hex: '08' },
-            { name: '海水燈', hex: '09' }, { name: '日落燈', hex: '0a' },
-            { name: '溪流燈', hex: '0b' }
-        ];
+const lamps=[new Lamp(1), new Lamp(2)];
+const connected=()=>lamps.filter(l=>l.device?.gatt?.connected);
+async function broadcast(bytes,label){
+  const ls=connected();
+  if(!ls.length){ log("尚未連線，指令未送出: "+label); return; }
+  for(const l of ls) await l.send(bytes,label);
+}
+function updateConnState(){
+  $("connState").textContent = connected().map(l=>`燈${l.slot} ${l.productId||l.device.name} 已連線`).join("；") || "未連線";
+}
+function renderState(){
+  $("lampState").innerHTML = connected().map(l=>{
+    const s=l.state; if(!s) return `燈${l.slot}：等待狀態回報…`;
+    const t=(h,m)=>String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");
+    return `燈${l.slot}（${l.productId||"?"}）：${s.power?"開":"關"}，模式 ${s.mode} ${MODES[s.mode-1]||""}，亮度 ${s.brightness}，定時 ${t(s.onH,s.onM)}–${t(s.offH,s.offM)}，RGB ${s.r},${s.g},${s.b}`;
+  }).join("<br>") || "尚無狀態";
+  const s=connected()[0]?.state;
+  if(s){
+    $("bri").value=s.brightness; $("briVal").textContent=s.brightness;
+    $("onTime").value=String(s.onH).padStart(2,"0")+":"+String(s.onM).padStart(2,"0");
+    $("offTime").value=String(s.offH).padStart(2,"0")+":"+String(s.offM).padStart(2,"0");
+    for(const [id,v] of [["r",s.r],["g",s.g],["b",s.b]]){ $(id).value=v; $(id+"Val").textContent=v; }
+    document.querySelectorAll("#modes button").forEach((btn,i)=>btn.classList.toggle("on", i+1===s.mode));
+    $("powerBtn").classList.toggle("on", !!s.power);
+    $("powerBtn").textContent = s.power ? "開關（目前開）" : "開關（目前關）";
+  }
+}
 
-        // 目前狀態（用於自動儲存與設定檔）
-        let currentState = {
-            modeHex: '01',
-            brightness: 10,
-            r: 255,
-            g: 255,
-            b: 255,
-            onH: 8,
-            onM: 0,
-            offH: 18,
-            offM: 0
-        };
+$("conn1").onclick=()=>lamps[0].connect().catch(e=>log("燈1 連線失敗: "+e.message));
+$("conn2").onclick=()=>lamps[1].connect().catch(e=>log("燈2 連線失敗: "+e.message));
+$("powerBtn").onclick=()=>{
+  const cur=connected()[0]?.state?.power;
+  broadcast(uart("a1",[cur?0:1]), "a1 開關");
+};
+MODES.forEach((name,i)=>{
+  const btn=document.createElement("button");
+  btn.textContent=`${i+1} ${name}`;
+  btn.onclick=()=>broadcast(uart("c1",[i+1]), "c1 模式 "+name);
+  $("modes").appendChild(btn);
+});
+$("bri").onchange=e=>{ $("briVal").textContent=e.target.value; broadcast(uart("d1",[+e.target.value]), "d1 亮度"); };
+$("bri").oninput=e=>$("briVal").textContent=e.target.value;
+function timerBytes(){
+  const [oh,om]=$("onTime").value.split(":").map(Number);
+  const [fh,fm]=$("offTime").value.split(":").map(Number);
+  return uart("d2",[oh,om,fh,fm]);
+}
+$("sendTimer").onclick=()=>broadcast(timerBytes(), "d2 定時");
+for(const id of ["r","g","b"]) $(id).oninput=e=>$(id+"Val").textContent=e.target.value;
+$("sendRgb").onclick=()=>broadcast(uart("d6",[+$("r").value,+$("g").value,+$("b").value]), "d6 調色");
+$("copyLog").onclick=()=>navigator.clipboard.writeText(logEl.textContent);
+$("dlLog").onclick=()=>{
+  const blob=new Blob([logEl.textContent],{type:"text/plain"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="aquarium_log_"+new Date().toISOString().replace(/[:.]/g,"-")+".txt";
+  a.click(); URL.revokeObjectURL(a.href);
+};
 
-        let savedColors = JSON.parse(localStorage.getItem('aqua_colors_v2')) || [];
-        let profiles = JSON.parse(localStorage.getItem('aqua_profiles_v1')) || [];
+// 實驗區
+for(const id of ["fr","fg","fb"]) $(id).oninput=e=>$(id+"Val").textContent=e.target.value;
+async function queryState(label){
+  await broadcast(frame("3004",[]), "3004 查狀態"+(label?" "+label:""));
+  await sleep(600);
+}
+$("sendFineRgb").onclick=async ()=>{
+  log(`[實驗] RGB 細調 ${$("fr").value},${$("fg").value},${$("fb").value}`);
+  await broadcast(uart("d6",[+$("fr").value,+$("fg").value,+$("fb").value]),"d6 細調RGB");
+  await queryState("細調後");
+};
+$("bri0").onclick=async ()=>{
+  log("[實驗] 亮度 0");
+  await broadcast(uart("d1",[0]),"d1 亮度0");
+  await queryState("亮度0後");
+};
+$("briRestore").onclick=async ()=>{
+  await broadcast(uart("d1",[4]),"d1 亮度4");
+  await queryState("亮度還原後");
+};
+let probeSnapshot=null;
+async function probe(op, value, label){
+  const s=connected()[0]?.state;
+  if(s && !probeSnapshot) probeSnapshot={...s};
+  log(`[探測] ${label} 測前=${JSON.stringify(s)}`);
+  await broadcast(uart(op,[value]),`探測 ${label}`);
+  await queryState(label+"後");
+  log(`[探測] ${label} 測後=${JSON.stringify(connected()[0]?.state)}`);
+}
+const PROBES=[
+  ["a2",1,"a2=1"],["a3",1,"a3=1"],["a4",1,"a4=1"],["a5",1,"a5=1"],
+  ["a6",1,"a6=1"],["a7",1,"a7=1"],["a8",1,"a8=1"],
+  ["b1",1,"b1=1"],["b2",1,"b2=1"],["b3",1,"b3=1"],["b4",1,"b4=1"],
+  ["c2",1,"c2=1"],["c1",0,"c1 模式0"],["c1",12,"c1 模式12"]
+];
+for(const [op,val,label] of PROBES){
+  const btn=document.createElement("button");
+  btn.textContent=label;
+  btn.onclick=()=>probe(op,val,label);
+  $("probeBtns").append(btn," ");
+}
+$("probeRestore").onclick=async ()=>{
+  const s=probeSnapshot;
+  if(!s){ log("尚無探測前快照"); return; }
+  log("[探測] 還原快照 "+JSON.stringify(s));
+  await broadcast(uart("a1",[s.power]),"a1 還原");
+  await broadcast(uart("c1",[s.mode]),"c1 還原");
+  await broadcast(uart("d1",[s.brightness]),"d1 還原");
+  await broadcast(uart("d6",[s.r,s.g,s.b]),"d6 還原");
+  await broadcast(uart("d2",[s.onH,s.onM,s.offH,s.offM]),"d2 還原");
+  await queryState("還原後");
+  probeSnapshot=null;
+};
 
-        // --- 初始化介面 ---
-        function initUI() {
-            // 生成模式按鈕
-            const modeGrid = document.getElementById('mode-grid');
-            modes.forEach(m => {
-                const btn = document.createElement('button');
-                btn.className = 'mode-btn bg-gray-700 hover:bg-gray-600 text-sm py-3 rounded-lg transition active:scale-95 shadow whitespace-nowrap';
-                btn.dataset.hex = m.hex;
-                btn.innerText = m.name;
-                btn.onclick = () => {
-                    setMode(m.hex, true);
-                };
-                modeGrid.appendChild(btn);
-            });
-
-            // 生成亮度按鈕 1~10
-            const brightGrid = document.getElementById('brightness-grid');
-            for(let i=1; i<=10; i++) {
-                const btn = document.createElement('button');
-                btn.className = 'bright-btn bg-gray-700 hover:bg-gray-600 py-2 rounded-lg transition active:scale-95 font-bold shadow text-gray-200';
-                btn.dataset.val = i;
-                btn.innerText = i;
-                btn.onclick = () => {
-                    setBrightness(i, true);
-                };
-                brightGrid.appendChild(btn);
-            }
-
-            // 生成時間下拉選單選項
-            const populateDropdown = (id, max) => {
-                const sel = document.getElementById(id);
-                for(let i=0; i<=max; i++) {
-                    const opt = document.createElement('option');
-                    opt.value = i;
-                    opt.innerText = i.toString().padStart(2, '0');
-                    sel.appendChild(opt);
-                }
-            };
-            populateDropdown('on-hh', 23); populateDropdown('on-mm', 59);
-            populateDropdown('off-hh', 23); populateDropdown('off-mm', 59);
-
-            // 載入上次設定
-            loadLastSettings();
-            updateColorPreview();
-            renderSavedColors();
-            renderProfiles();
-            updateActiveButtons();
-        }
-
-        function updateActiveButtons() {
-            document.querySelectorAll('.mode-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.dataset.hex === currentState.modeHex);
-            });
-            document.querySelectorAll('.bright-btn').forEach(btn => {
-                btn.classList.toggle('active', parseInt(btn.dataset.val) === currentState.brightness);
-            });
-        }
-
-        // --- 狀態設定函式 ---
-        function setMode(hex, send) {
-            currentState.modeHex = hex;
-            updateActiveButtons();
-            saveLastSettings();
-            if (send) {
-                sendCommand(`fe0100043203c1${hex}`, `切換模式：${modes.find(m => m.hex === hex)?.name || hex}`);
-            }
-        }
-
-        function setBrightness(val, send) {
-            currentState.brightness = val;
-            updateActiveButtons();
-            saveLastSettings();
-            if (send) {
-                const hexVal = val.toString(16).padStart(2, '0');
-                sendCommand(`fe0100043203d1${hexVal}`, `亮度切換為 ${val}`);
-            }
-        }
-
-        // --- 自動儲存 / 載入最後設定 ---
-        function saveLastSettings() {
-            currentState.onH = parseInt(document.getElementById('on-hh').value) || 0;
-            currentState.onM = parseInt(document.getElementById('on-mm').value) || 0;
-            currentState.offH = parseInt(document.getElementById('off-hh').value) || 0;
-            currentState.offM = parseInt(document.getElementById('off-mm').value) || 0;
-            currentState.r = parseInt(document.getElementById('slider-r').value) || 0;
-            currentState.g = parseInt(document.getElementById('slider-g').value) || 0;
-            currentState.b = parseInt(document.getElementById('slider-b').value) || 0;
-            localStorage.setItem('aqua_last_settings_v1', JSON.stringify(currentState));
-        }
-
-        function loadLastSettings() {
-            const raw = localStorage.getItem('aqua_last_settings_v1');
-            if (raw) {
-                try {
-                    const s = JSON.parse(raw);
-                    currentState = Object.assign(currentState, s);
-                } catch (e) {}
-            }
-            // 套用到 UI
-            document.getElementById('on-hh').value = currentState.onH;
-            document.getElementById('on-mm').value = currentState.onM;
-            document.getElementById('off-hh').value = currentState.offH;
-            document.getElementById('off-mm').value = currentState.offM;
-            document.getElementById('slider-r').value = currentState.r;
-            document.getElementById('input-r').value = currentState.r;
-            document.getElementById('slider-g').value = currentState.g;
-            document.getElementById('input-g').value = currentState.g;
-            document.getElementById('slider-b').value = currentState.b;
-            document.getElementById('input-b').value = currentState.b;
-            updateColorPreview();
-            updateActiveButtons();
-        }
-
-        // --- 藍牙連線邏輯 ---
-        async function connectBluetooth(targetKey, targetUuid, lampName) {
-            if (!navigator.bluetooth) {
-                showToast("瀏覽器不支援 Web Bluetooth，請使用 Bluefy 等專用 APP");
-                return;
-            }
-            try {
-                showToast(`正在搜尋 ${lampName}...`);
-                const device = await navigator.bluetooth.requestDevice({
-                    filters: [{ name: 'LBY003' }],
-                    optionalServices: [targetUuid]
-                });
-
-                device.addEventListener('gattserverdisconnected', () => {
-                    document.getElementById(`status-${targetKey}`).innerHTML = `<span class="text-red-400">已斷線</span>`;
-                    connections[targetKey] = { device: null, characteristic: null };
-                    showToast(`${lampName} 已斷線`);
-                });
-
-                showToast(`${lampName} 正在連接設備...`);
-                const server = await device.gatt.connect();
-
-                showToast(`獲取服務中...`);
-                let service;
-                try {
-                    service = await server.getPrimaryService(targetUuid);
-                } catch (e) {
-                    throw new Error(`找不到指定服務 (${targetUuid})。這台裝置可能不是 ${lampName}，或此燈具的 Service UUID 與設定不符，請重新確認`);
-                }
-
-                showToast(`準備就緒！`);
-                let characteristic;
-                try {
-                    characteristic = await service.getCharacteristic(CHAR_UUID);
-                } catch (e) {
-                    throw new Error(`找不到特徵值 (${CHAR_UUID})，請確認燈具韌體版本是否正確`);
-                }
-
-                connections[targetKey] = { device, characteristic };
-                document.getElementById(`status-${targetKey}`).innerHTML = `<span class="text-green-400">連線成功</span>`;
-                showToast(`${lampName} 連線完成！`);
-
-            } catch (error) {
-                console.error(error);
-                document.getElementById(`status-${targetKey}`).innerHTML = `<span class="text-red-400">連線失敗</span>`;
-                showToast(error.message || `${lampName} 連線失敗或已取消`);
-            }
-        }
-
-        // --- 同步發送指令至所有已連線設備 ---
-        async function sendCommand(hexString, actionName) {
-            const activeChars = Object.values(connections)
-                                      .map(c => c.characteristic)
-                                      .filter(char => char !== null);
-
-            if (activeChars.length === 0) {
-                showToast("請至少連接一台設備！");
-                console.log("Mock 欲發送指令:", hexString);
-                return;
-            }
-
-            try {
-                const buffer = new Uint8Array(hexString.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-                await Promise.all(activeChars.map(char => char.writeValue(buffer)));
-                showToast(`已同步發送: ${actionName}`);
-            } catch (error) {
-                console.error(error);
-                showToast("發送失敗，請確認設備連線狀態");
-            }
-        }
-
-        // 依序發送多條指令（避免過快）
-        async function sendCommandsSequentially(cmds) {
-            const activeChars = Object.values(connections)
-                                      .map(c => c.characteristic)
-                                      .filter(char => char !== null);
-            if (activeChars.length === 0) {
-                showToast("請至少連接一台設備！");
-                return;
-            }
-            try {
-                for (const { hex, name } of cmds) {
-                    const buffer = new Uint8Array(hex.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-                    await Promise.all(activeChars.map(char => char.writeValue(buffer)));
-                    await new Promise(r => setTimeout(r, 80));
-                }
-                showToast(`已套用設定`);
-            } catch (error) {
-                console.error(error);
-                showToast("發送失敗，請確認設備連線狀態");
-            }
-        }
-
-        // --- 強制開燈（解除定時後開燈，UI 時間保留） ---
-        async function forceOn() {
-            // 先清除定時再開燈，UI 上的時間選擇不會被改動
-            await sendCommandsSequentially([
-                { hex: 'fe0100073203d200000000', name: '暫時清除定時' },
-                { hex: 'fe0100043203a101', name: '開燈' }
-            ]);
-            showToast('已強制開燈（定時已暫時解除，可按「恢復定時」還原）');
-        }
-
-        // --- 恢復定時（依目前 UI 時間重新設定） ---
-        function restoreTimer() {
-            setTimer();
-        }
-
-        // --- 定時控制 ---
-        function setTimer() {
-            const onH = parseInt(document.getElementById('on-hh').value).toString(16).padStart(2, '0');
-            const onM = parseInt(document.getElementById('on-mm').value).toString(16).padStart(2, '0');
-            const offH = parseInt(document.getElementById('off-hh').value).toString(16).padStart(2, '0');
-            const offM = parseInt(document.getElementById('off-mm').value).toString(16).padStart(2, '0');
-            
-            const hexStr = `fe0100073203d2${onH}${onM}${offH}${offM}`;
-            sendCommand(hexStr, "設定雙燈定時");
-            saveLastSettings();
-        }
-
-        function clearTimer() {
-            sendCommand('fe0100073203d200000000', "清除定時設定");
-        }
-
-        // --- 調色控制 ---
-        function syncColor(color, source) {
-            let val = parseInt(document.getElementById(`${source}-${color}`).value);
-            if (isNaN(val)) val = 0;
-            if (val > 255) val = 255;
-            if (val < 0) val = 0;
-
-            document.getElementById(`slider-${color}`).value = val;
-            document.getElementById(`input-${color}`).value = val;
-            
-            updateColorPreview();
-            saveLastSettings();
-        }
-
-        function updateColorPreview() {
-            const r = parseInt(document.getElementById('slider-r').value);
-            const g = parseInt(document.getElementById('slider-g').value);
-            const b = parseInt(document.getElementById('slider-b').value);
-            
-            const hex = "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1).toUpperCase();
-            
-            document.getElementById('color-preview').style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
-            document.getElementById('color-hex-display').innerText = hex;
-            return hex;
-        }
-
-        function sendColorCommand() {
-            const r = parseInt(document.getElementById('slider-r').value).toString(16).padStart(2, '0');
-            const g = parseInt(document.getElementById('slider-g').value).toString(16).padStart(2, '0');
-            const b = parseInt(document.getElementById('slider-b').value).toString(16).padStart(2, '0');
-            
-            currentState.r = parseInt(document.getElementById('slider-r').value);
-            currentState.g = parseInt(document.getElementById('slider-g').value);
-            currentState.b = parseInt(document.getElementById('slider-b').value);
-            saveLastSettings();
-            sendCommand(`fe0100063203d6${r}${g}${b}`, "同步調整 RGB 顏色");
-        }
-
-        // --- 常用顏色儲存 ---
-        function saveCurrentColor() {
-            const r = document.getElementById('slider-r').value;
-            const g = document.getElementById('slider-g').value;
-            const b = document.getElementById('slider-b').value;
-            const colorObj = { r, g, b };
-            
-            const exists = savedColors.some(c => c.r === r && c.g === g && c.b === b);
-            if (!exists) {
-                savedColors.push(colorObj);
-                localStorage.setItem('aqua_colors_v2', JSON.stringify(savedColors));
-                renderSavedColors();
-                showToast("已儲存目前顏色");
-            } else {
-                showToast("此顏色已經存在");
-            }
-        }
-
-        function renderSavedColors() {
-            const container = document.getElementById('saved-colors-container');
-            container.innerHTML = '';
-            
-            if (savedColors.length === 0) {
-                container.innerHTML = '<span class="text-sm text-gray-500">尚無儲存的顏色，調色後點擊上方按鈕儲存。</span>';
-                return;
-            }
-
-            savedColors.forEach((color, index) => {
-                const btn = document.createElement('button');
-                btn.className = 'w-10 h-10 rounded-full border-2 border-gray-600 shadow active:scale-90 transition-transform relative group';
-                btn.style.backgroundColor = `rgb(${color.r}, ${color.g}, ${color.b})`;
-                
-                btn.onclick = () => {
-                    document.getElementById('slider-r').value = color.r;
-                    document.getElementById('input-r').value = color.r;
-                    document.getElementById('slider-g').value = color.g;
-                    document.getElementById('input-g').value = color.g;
-                    document.getElementById('slider-b').value = color.b;
-                    document.getElementById('input-b').value = color.b;
-                    updateColorPreview();
-                    sendColorCommand();
-                };
-
-                btn.ondblclick = (e) => {
-                    e.stopPropagation();
-                    if(confirm('確定要刪除此儲存的顏色嗎？')) {
-                        savedColors.splice(index, 1);
-                        localStorage.setItem('aqua_colors_v2', JSON.stringify(savedColors));
-                        renderSavedColors();
-                        showToast("已刪除儲存顏色");
-                    }
-                };
-                
-                container.appendChild(btn);
-            });
-        }
-
-        // --- 常用設定（完整參數檔） ---
-        function getCurrentFullState() {
-            return {
-                modeHex: currentState.modeHex,
-                brightness: currentState.brightness,
-                r: parseInt(document.getElementById('slider-r').value) || 0,
-                g: parseInt(document.getElementById('slider-g').value) || 0,
-                b: parseInt(document.getElementById('slider-b').value) || 0,
-                onH: parseInt(document.getElementById('on-hh').value) || 0,
-                onM: parseInt(document.getElementById('on-mm').value) || 0,
-                offH: parseInt(document.getElementById('off-hh').value) || 0,
-                offM: parseInt(document.getElementById('off-mm').value) || 0
-            };
-        }
-
-        function addProfile() {
-            const name = prompt('請輸入此設定檔名稱：');
-            if (!name || !name.trim()) return;
-            const state = getCurrentFullState();
-            profiles.push({ name: name.trim(), state });
-            localStorage.setItem('aqua_profiles_v1', JSON.stringify(profiles));
-            renderProfiles();
-            showToast(`已新增設定檔「${name.trim()}」`);
-        }
-
-        function applyProfile(index) {
-            const p = profiles[index];
-            if (!p) return;
-            const s = p.state;
-
-            // 更新 UI 與 currentState
-            currentState.modeHex = s.modeHex;
-            currentState.brightness = s.brightness;
-            currentState.r = s.r;
-            currentState.g = s.g;
-            currentState.b = s.b;
-            currentState.onH = s.onH;
-            currentState.onM = s.onM;
-            currentState.offH = s.offH;
-            currentState.offM = s.offM;
-
-            document.getElementById('on-hh').value = s.onH;
-            document.getElementById('on-mm').value = s.onM;
-            document.getElementById('off-hh').value = s.offH;
-            document.getElementById('off-mm').value = s.offM;
-            document.getElementById('slider-r').value = s.r;
-            document.getElementById('input-r').value = s.r;
-            document.getElementById('slider-g').value = s.g;
-            document.getElementById('input-g').value = s.g;
-            document.getElementById('slider-b').value = s.b;
-            document.getElementById('input-b').value = s.b;
-            updateColorPreview();
-            updateActiveButtons();
-            saveLastSettings();
-
-            // 依序發送全部參數
-            const brightHex = s.brightness.toString(16).padStart(2, '0');
-            const rHex = s.r.toString(16).padStart(2, '0');
-            const gHex = s.g.toString(16).padStart(2, '0');
-            const bHex = s.b.toString(16).padStart(2, '0');
-            const onH = s.onH.toString(16).padStart(2, '0');
-            const onM = s.onM.toString(16).padStart(2, '0');
-            const offH = s.offH.toString(16).padStart(2, '0');
-            const offM = s.offM.toString(16).padStart(2, '0');
-
-            sendCommandsSequentially([
-                { hex: `fe0100043203c1${s.modeHex}`, name: '模式' },
-                { hex: `fe0100043203d1${brightHex}`, name: '亮度' },
-                { hex: `fe0100063203d6${rHex}${gHex}${bHex}`, name: '顏色' },
-                { hex: `fe0100073203d2${onH}${onM}${offH}${offM}`, name: '定時' }
-            ]);
-        }
-
-        function deleteProfile(index) {
-            if (!confirm(`確定刪除設定檔「${profiles[index].name}」？`)) return;
-            profiles.splice(index, 1);
-            localStorage.setItem('aqua_profiles_v1', JSON.stringify(profiles));
-            renderProfiles();
-            showToast('已刪除設定檔');
-        }
-
-        function renderProfiles() {
-            const container = document.getElementById('profiles-container');
-            container.innerHTML = '';
-            if (profiles.length === 0) {
-                container.innerHTML = '<span class="text-sm text-gray-500">尚無設定檔，調整參數後點右上角「+」新增。</span>';
-                return;
-            }
-            profiles.forEach((p, index) => {
-                const btn = document.createElement('button');
-                btn.className = 'profile-btn bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg text-sm font-medium transition active:scale-95';
-                btn.innerText = p.name;
-                btn.onclick = () => applyProfile(index);
-                btn.ondblclick = (e) => {
-                    e.stopPropagation();
-                    deleteProfile(index);
-                };
-                container.appendChild(btn);
-            });
-        }
-
-        // --- 提示訊息 UI ---
-        let toastTimer;
-        function showToast(msg) {
-            const t = document.getElementById('toast');
-            t.innerText = msg;
-            t.classList.remove('opacity-0');
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                t.classList.add('opacity-0');
-            }, 2500);
-        }
-
-        // 頁面載入時執行初始化
-        window.onload = initUI;
-    </script>
+// 設定檔：套用順序 開燈 -> 模式 -> 亮度 -> 調色 -> (可選)定時
+const PROF_KEY="aquarium-v3-profiles";
+const loadProfs=()=>JSON.parse(localStorage.getItem(PROF_KEY)||"[]");
+function renderProfs(){
+  $("profList").innerHTML="";
+  loadProfs().forEach((p,i)=>{
+    const btn=document.createElement("button");
+    btn.textContent=`套用 ${p.name}（模式${p.mode} 亮度${p.brightness} RGB ${p.r},${p.g},${p.b} 定時 ${p.onTime}-${p.offTime}）`;
+    btn.onclick=async ()=>{
+      await broadcast(uart("a1",[1]),"a1 開燈");
+      await broadcast(uart("c1",[p.mode]),"c1 模式");
+      await broadcast(uart("d1",[p.brightness]),"d1 亮度");
+      await broadcast(uart("d6",[p.r,p.g,p.b]),"d6 調色");
+      if($("profTimer").checked){
+        const [oh,om]=p.onTime.split(":").map(Number), [fh,fm]=p.offTime.split(":").map(Number);
+        await broadcast(uart("d2",[oh,om,fh,fm]),"d2 定時");
+      }
+    };
+    const del=document.createElement("button");
+    del.textContent="刪除";
+    del.onclick=()=>{ const a=loadProfs(); a.splice(i,1); localStorage.setItem(PROF_KEY,JSON.stringify(a)); renderProfs(); };
+    $("profList").append(btn,del,document.createElement("br"));
+  });
+}
+$("saveProf").onclick=()=>{
+  const s=connected()[0]?.state;
+  const prof={
+    name:$("profName").value||"未命名",
+    mode:s?.mode||11, brightness:+$("bri").value,
+    r:+$("r").value, g:+$("g").value, b:+$("b").value,
+    onTime:$("onTime").value, offTime:$("offTime").value
+  };
+  const a=loadProfs(); a.push(prof); localStorage.setItem(PROF_KEY,JSON.stringify(a)); renderProfs();
+  log("已儲存設定檔 "+JSON.stringify(prof));
+};
+renderProfs();
+if(!navigator.bluetooth) log("此瀏覽器不支援 Web Bluetooth，請用 Chrome/Edge 或 iOS 的 Bluefy 等支援 BLE 的瀏覽器。");
+</script>
 </body>
 </html>
