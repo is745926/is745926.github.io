@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>水族燈控制 v3.1（原小程序協定還原＋實驗面板）</title>
+<title>水族燈控制 v3.3（原小程序協定還原＋實驗面板）</title>
 <style>
 body{font-family:system-ui,sans-serif;margin:16px;background:#f4f6f8;color:#222}
 .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 4px #0002}
@@ -17,7 +17,7 @@ input[type=range]{width:70%;vertical-align:middle}
 </style>
 </head>
 <body>
-<h2>水族燈控制 v3.1</h2>
+<h2>水族燈控制 v3.3</h2>
 <p>依原小程序「万物亿联」LBY003 協定還原：連線自動校時（5001）、查詢狀態（3004）、RGB 範圍 0–200。</p>
 
 <div class="card">
@@ -160,8 +160,8 @@ class Lamp {
     const cmd = hex(pkt.slice(4,6)), payload = pkt.slice(6);
     if(cmd==="3202") this.onState(payload);
     else if(cmd==="5012"){
-      // payload: [len][productId ascii][len][version ascii]，長度含長度位元組本身
-      let o=0; const l1=payload[o]; this.productId=String.fromCharCode(...payload.slice(o+1,o+l1)); o+=l1;
+      // payload: [02][len][productId ascii][len][version ascii]，len 含長度位元組本身
+      let o=1; const l1=payload[o]; this.productId=String.fromCharCode(...payload.slice(o+1,o+l1)); o+=l1;
       const l2=payload[o]; const ver=String.fromCharCode(...payload.slice(o+1,o+l2));
       log(`燈${this.slot} productId=${this.productId} version=V${ver}`);
       updateConnState();
@@ -283,7 +283,12 @@ const PROBES=[
   ["a2",1,"a2=1"],["a3",1,"a3=1"],["a4",1,"a4=1"],["a5",1,"a5=1"],
   ["a6",1,"a6=1"],["a7",1,"a7=1"],["a8",1,"a8=1"],
   ["b1",1,"b1=1"],["b2",1,"b2=1"],["b3",1,"b3=1"],["b4",1,"b4=1"],
-  ["c2",1,"c2=1"],["c1",0,"c1 模式0"],["c1",12,"c1 模式12"]
+  ["c2",1,"c2=1"],["c1",0,"c1 模式0"],["c1",12,"c1 模式12"],
+  ["c1",13,"c1 模式13"],["c1",14,"c1 模式14"],["c1",15,"c1 模式15"],
+  ["c2",2,"c2=2"],["c2",15,"c2=15"],
+  ["b1",3,"b1=3"],["b2",3,"b2=3"],["b3",3,"b3=3"],["b4",3,"b4=3"],
+  ["d3",1,"d3=1"],["d4",1,"d4=1"],["d5",1,"d5=1"],
+  ["d7",1,"d7=1"],["d8",1,"d8=1"],["d9",1,"d9=1"],["d10",1,"d10=1"]
 ];
 for(const [op,val,label] of PROBES){
   const btn=document.createElement("button");
