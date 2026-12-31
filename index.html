@@ -3,142 +3,170 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>水族燈控制 v3.3（原小程序協定還原＋實驗面板）</title>
+<title>水族燈控制 v4</title>
 <style>
-body{font-family:system-ui,sans-serif;margin:16px;background:#f4f6f8;color:#222}
-.card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 4px #0002}
-button{padding:8px 14px;border-radius:8px;border:1px solid #bbb;background:#fff;cursor:pointer}
-button.on{background:#10c3a6;color:#fff;border-color:#10c3a6}
-.modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
-label{display:block;margin:10px 0 4px}
-input[type=range]{width:70%;vertical-align:middle}
-#log{white-space:pre-wrap;font-family:monospace;font-size:12px;background:#111;color:#9f9;padding:10px;border-radius:8px;max-height:300px;overflow:auto}
-.state{font-size:14px;line-height:1.7}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:16px;background:linear-gradient(160deg,#062a33,#0a3d4a 55%,#0d5468);color:#eaf6f8;min-height:100vh}
+h2{margin:4px 0 2px;font-size:24px}
+.sub{opacity:.75;font-size:13px;margin-bottom:14px}
+.card{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:16px;margin:12px 0;backdrop-filter:blur(6px)}
+.card h3{margin:0 0 12px;font-size:16px;color:#9fe8dc}
+button{padding:9px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#eaf6f8;cursor:pointer;font-size:14px}
+button:active{transform:scale(.97)}
+button.primary{background:#10c3a6;border-color:#10c3a6;color:#04332b;font-weight:700}
+button.warn{background:#e8a13a;border-color:#e8a13a;color:#3a2403;font-weight:700}
+button.on{background:#10c3a6;color:#04332b;border-color:#10c3a6;font-weight:700}
+.modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.modes button{padding:12px 4px;font-size:13px;line-height:1.5}
+label{display:block;margin:12px 0 4px;font-size:14px}
+input[type=range]{width:100%;height:28px;accent-color:#10c3a6}
+input[type=number],input[type=text]{width:76px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.25);color:#fff;font-size:16px;text-align:center}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.state{font-size:14px;line-height:1.8}
+#swatchWrap{display:flex;align-items:center;gap:16px;margin:8px 0}
+#swatch{width:92px;height:92px;border-radius:50%;border:3px solid rgba(255,255,255,.6);box-shadow:0 0 34px 6px rgba(255,255,255,.35);background:#fff;flex:none;transition:background .15s}
+#swatchInfo{font-family:monospace;font-size:15px;line-height:1.7}
+.chan{display:grid;grid-template-columns:22px 1fr 76px;align-items:center;gap:10px;margin:6px 0}
+.chan b{font-size:17px}
+#rRange{accent-color:#ff4d4d}#gRange{accent-color:#37e05a}#bRange{accent-color:#4d7bff}
+#log{white-space:pre-wrap;font-family:monospace;font-size:11px;background:rgba(0,0,0,.45);color:#9f9;padding:10px;border-radius:10px;max-height:260px;overflow:auto}
+.big{font-size:16px;padding:13px 18px}
 </style>
 </head>
 <body>
-<h2>水族燈控制 v3.3</h2>
-<p>依原小程序「万物亿联」LBY003 協定還原：連線自動校時（5001）、查詢狀態（3004）、RGB 範圍 0–200。</p>
+<h2>🐠 水族燈控制 v4</h2>
+<div class="sub">LBY003 雙燈 · 連線自動校時與狀態回讀</div>
 
 <div class="card">
-  <button id="conn1">連線燈 1</button>
-  <button id="conn2">連線燈 2</button>
-  <span id="connState">未連線</span>
+  <div class="row">
+    <button id="conn1" class="primary">連線燈 1</button>
+    <button id="conn2" class="primary">連線燈 2</button>
+    <span id="connState">未連線</span>
+  </div>
   <div class="state" id="lampState">尚無狀態（連線後自動讀取）</div>
-  <label><input type="checkbox" id="sendLoc"> 連線時送經緯度（3238，原小程序行為，需定位權限）</label>
+  <div class="row" style="margin-top:10px">
+    <button id="nowOn" class="warn big">⚡ 馬上開燈</button>
+    <button id="restoreTimer" class="big">🕐 恢復定時</button>
+  </div>
+  <div class="sub">馬上開燈＝定時改 00:00–00:00 並開燈（時段外也能亮）；恢復定時＝送回下方定時欄位的時間。</div>
 </div>
 
 <div class="card">
   <h3>開關 / 模式</h3>
-  <button id="powerBtn">開關</button>
-  <div class="modes" id="modes"></div>
-  <label>亮度 <span id="briVal">4</span>（1–10）</label>
+  <button id="powerBtn" class="big">⏻ 開關</button>
+  <div class="modes" id="modes" style="margin-top:12px"></div>
+  <label>亮度 <b id="briVal">4</b>（1–10）</label>
   <input type="range" id="bri" min="1" max="10" step="1" value="4">
 </div>
 
 <div class="card">
-  <h3>定時</h3>
-  <label>開燈 <input type="time" id="onTime" value="16:00"></label>
-  <label>關燈 <input type="time" id="offTime" value="00:00"></label>
-  <button id="sendTimer">送出定時</button>
-  <small>原介面無清除定時；不要送 00:00–00:00 當清除。</small>
+  <h3>🕐 定時（直接輸入數字）</h3>
+  <div class="row">
+    <span>開燈</span>
+    <input type="number" id="onH" min="0" max="23" value="16"> :
+    <input type="number" id="onM" min="0" max="59" value="0">
+    <span>關燈</span>
+    <input type="number" id="offH" min="0" max="23" value="0"> :
+    <input type="number" id="offM" min="0" max="59" value="0">
+    <button id="sendTimer" class="primary">送出定時</button>
+  </div>
 </div>
 
 <div class="card">
-  <h3>調色 Color grading（每通道 0–200，步進 20）</h3>
-  <label>R <span id="rVal">200</span></label><input type="range" id="r" min="0" max="200" step="20" value="200">
-  <label>G <span id="gVal">200</span></label><input type="range" id="g" min="0" max="200" step="20" value="200">
-  <label>B <span id="bVal">200</span></label><input type="range" id="b" min="0" max="200" step="20" value="200">
-  <div><button id="sendRgb">送出調色</button></div>
+  <h3>🎨 調色（滑桿或輸入數字，0–200）</h3>
+  <div id="swatchWrap">
+    <div id="swatch"></div>
+    <div id="swatchInfo">目前顏色<br>R200 G200 B200</div>
+  </div>
+  <div class="chan"><b style="color:#ff6b6b">R</b><input type="range" id="rRange" min="0" max="200" step="1" value="200"><input type="number" id="rNum" min="0" max="200" value="200"></div>
+  <div class="chan"><b style="color:#51e07a">G</b><input type="range" id="gRange" min="0" max="200" step="1" value="200"><input type="number" id="gNum" min="0" max="200" value="200"></div>
+  <div class="chan"><b style="color:#6b93ff">B</b><input type="range" id="bRange" min="0" max="200" step="1" value="200"><input type="number" id="bNum" min="0" max="200" value="200"></div>
+  <div class="row" style="margin-top:10px">
+    <button id="sendRgb" class="primary big">送出調色</button>
+    <button data-rgb="200,200,200">全滿</button>
+    <button data-rgb="200,0,0">純紅</button>
+    <button data-rgb="0,200,0">純綠</button>
+    <button data-rgb="0,0,200">純藍</button>
+    <button data-rgb="0,0,0">全關通道</button>
+  </div>
 </div>
 
 <div class="card">
   <h3>設定檔</h3>
-  <input id="profName" placeholder="設定檔名稱">
-  <button id="saveProf">儲存目前設定</button>
-  <label><input type="checkbox" id="profTimer"> 套用設定檔時一併送定時（預設不送，避免時段外熄燈）</label>
-  <div id="profList"></div>
+  <div class="row">
+    <input type="text" id="profName" placeholder="名稱" style="width:130px;text-align:left">
+    <button id="saveProf">儲存目前設定</button>
+    <label style="margin:0"><input type="checkbox" id="profTimer"> 套用時一併送定時</label>
+  </div>
+  <div id="profList" style="margin-top:10px"></div>
 </div>
 
 <div class="card">
-  <h3>實驗區（待測試功能，逐項測、看 log 回讀）</h3>
-  <p>每項測試會自動：記錄測前狀態 → 送指令 → 查詢狀態（3004）→ 記錄測後狀態。測完把 log 下載上傳即可。</p>
-  <label>RGB 細調（步進 1，原頁面步進 20）R <span id="frVal">200</span></label><input type="range" id="fr" min="0" max="200" step="1" value="200">
-  <label>G <span id="fgVal">200</span></label><input type="range" id="fg" min="0" max="200" step="1" value="200">
-  <label>B <span id="fbVal">200</span></label><input type="range" id="fb" min="0" max="200" step="1" value="200">
-  <div><button id="sendFineRgb">送出細調 RGB</button>
-  <button id="bri0">亮度 0 測試</button>
-  <button id="briRestore">亮度回 4</button></div>
-  <p>未知欄位探測（送出後自動回讀，燈有異常反應就按還原）：</p>
-  <div id="probeBtns"></div>
-  <div><button id="probeRestore">還原探測前狀態（模式/亮度/RGB/定時）</button></div>
+  <h3>實驗區</h3>
+  <div class="row">
+    <button id="bri0">亮度 0 測試</button>
+    <button id="briRestore">亮度回 4</button>
+    <button id="probeRestore">還原探測前狀態</button>
+  </div>
+  <p class="sub">未知欄位探測（送出後自動回讀）：</p>
+  <div id="probeBtns" class="row"></div>
 </div>
 
-<div class="card"><h3>Log</h3><div id="log"></div><button id="copyLog">複製 log</button> <button id="dlLog">下載 log txt</button></div>
+<div class="card">
+  <h3>Log</h3>
+  <div id="log"></div>
+  <div class="row" style="margin-top:10px">
+    <button id="copyLog">複製 log</button>
+    <button id="dlLog">下載 log txt</button>
+  </div>
+</div>
 
 <script>
 "use strict";
-const SERVICE_HINT = "fa879af4-d601-420c-b2b4-07ffb528dde3";
-const MODES = ["金龍燈","綠皮燈","錦鯉燈","紅龍燈","金魚燈","鸚鵡燈","雷龍燈","水草燈","海水燈","日落燈","溪流燈"];
-const $ = id => document.getElementById(id);
-const logEl = $("log");
-function log(m){ logEl.textContent += new Date().toLocaleTimeString() + " " + m + "\n"; logEl.scrollTop = logEl.scrollHeight; }
-const hex = bytes => [...bytes].map(b=>b.toString(16).padStart(2,"0")).join("");
-const sleep = ms => new Promise(r=>setTimeout(r,ms));
-
-// frame: fe 01 <len:2byte BE = cmd+payload bytes> <cmd:2> <payload>
-function frame(cmdHex, payloadBytes){
-  const cmd = [parseInt(cmdHex.slice(0,2),16), parseInt(cmdHex.slice(2,4),16)];
-  const len = cmd.length + payloadBytes.length;
-  return new Uint8Array([0xfe,0x01,(len>>8)&255,len&255,...cmd,...payloadBytes]);
+const SERVICE_HINT="fa879af4-d601-420c-b2b4-07ffb528dde3";
+const MODES=["金龍燈","綠皮燈","錦鯉燈","紅龍燈","金魚燈","鸚鵡燈","雷龍燈","水草燈","海水燈","日落燈","溪流燈"];
+const $=id=>document.getElementById(id);
+const logEl=$("log");
+function log(m){logEl.textContent+=new Date().toLocaleTimeString()+" "+m+"\n";logEl.scrollTop=logEl.scrollHeight;}
+const hex=bytes=>[...bytes].map(b=>b.toString(16).padStart(2,"0")).join("");
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,Math.round(+v)||0));
+function frame(cmdHex,payload){
+  const cmd=[parseInt(cmdHex.slice(0,2),16),parseInt(cmdHex.slice(2,4),16)];
+  const len=cmd.length+payload.length;
+  return new Uint8Array([0xfe,0x01,(len>>8)&255,len&255,...cmd,...payload]);
 }
-// 3203 + opcode + payload
-const uart = (opHex, payload) => frame("3203", [parseInt(opHex,16), ...payload]);
+const uart=(op,payload)=>frame("3203",[parseInt(op,16),...payload]);
 
-class Lamp {
-  constructor(slot){ this.slot=slot; this.device=null; this.writeChar=null; this.queue=Promise.resolve(); this.rxBuf=[]; this.state=null; this.productId=""; }
+class Lamp{
+  constructor(slot){this.slot=slot;this.device=null;this.writeChar=null;this.queue=Promise.resolve();this.rxBuf=[];this.state=null;this.productId="";}
   async connect(){
-    this.device = await navigator.bluetooth.requestDevice({
-      filters:[{namePrefix:"LBY"}],
-      optionalServices:[SERVICE_HINT]
-    });
-    log(`燈${this.slot} 選擇裝置 ${this.device.name} id=${this.device.id.slice(0,8)}…`);
-    const server = await this.device.gatt.connect();
-    const services = await server.getPrimaryServices();
-    // 原小程序：找 uuid 第 4-8 字元為 9AF4 的 service
-    const svc = services.find(s=>s.uuid.slice(4,8).toUpperCase()==="9AF4") || services[0];
-    log(`燈${this.slot} service=${svc.uuid}`);
-    const chars = await svc.getCharacteristics();
+    this.device=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"LBY"}],optionalServices:[SERVICE_HINT]});
+    log(`燈${this.slot} 選擇裝置 ${this.device.name}`);
+    const server=await this.device.gatt.connect();
+    const services=await server.getPrimaryServices();
+    const svc=services.find(s=>s.uuid.slice(4,8).toUpperCase()==="9AF4")||services[0];
+    const chars=await svc.getCharacteristics();
     for(const c of chars){
-      log(`  char ${c.uuid} write=${c.properties.write} writeNR=${c.properties.writeWithoutResponse} notify=${c.properties.notify} indicate=${c.properties.indicate}`);
-      if(c.properties.write || c.properties.writeWithoutResponse) this.writeChar = c;
-      if(c.properties.notify || c.properties.indicate){
+      if(c.properties.write||c.properties.writeWithoutResponse)this.writeChar=c;
+      if(c.properties.notify||c.properties.indicate){
         await c.startNotifications();
-        c.addEventListener("characteristicvaluechanged", e=>this.onNotify(new Uint8Array(e.target.value.buffer)));
+        c.addEventListener("characteristicvaluechanged",e=>this.onNotify(new Uint8Array(e.target.value.buffer)));
       }
     }
-    if(!this.writeChar) throw new Error("找不到可寫入特徵值");
-    this.device.addEventListener("gattserverdisconnected", ()=>{ log(`燈${this.slot} 已斷線`); updateConnState(); });
-    // 原小程序 notifySuccess 順序：sleep500 -> 5011 查產品 -> sleep100 -> 5001 校時
+    if(!this.writeChar)throw new Error("找不到可寫入特徵值");
+    this.device.addEventListener("gattserverdisconnected",()=>{log(`燈${this.slot} 已斷線`);updateConnState();});
     await sleep(500);
-    await this.send(frame("5011",[]), "5011 查產品/版本");
+    await this.send(frame("5011",[]),"5011 查產品/版本");
     await sleep(100);
-    await this.send(frame("5001",[...clockAscii()]), "5001 校時");
-    // 進入控制頁 onShow：3004 查狀態；onReady：3238 經緯度（可選）
-    await this.send(frame("3004",[]), "3004 查狀態");
-    if($("sendLoc").checked) this.sendLocation();
+    await this.send(frame("5001",[...clockAscii()]),"5001 校時");
+    await this.send(frame("3004",[]),"3004 查狀態");
     updateConnState();
   }
-  sendLocation(){
-    navigator.geolocation?.getCurrentPosition(async pos=>{
-      const lon = float32be(pos.coords.longitude), lat = float32be(pos.coords.latitude);
-      await this.send(frame("3238",[...lon,...lat]), "3238 經緯度");
-    }, err=>log("定位失敗，略過 3238: "+err.message));
-  }
-  send(bytes, label){
-    this.queue = this.queue.then(async ()=>{
+  send(bytes,label){
+    this.queue=this.queue.then(async()=>{
       log(`燈${this.slot} TX ${label||""} ${hex(bytes)}`);
-      if(this.writeChar.properties.write) await this.writeChar.writeValueWithResponse(bytes);
+      if(this.writeChar.properties.write)await this.writeChar.writeValueWithResponse(bytes);
       else await this.writeChar.writeValueWithoutResponse(bytes);
       await sleep(120);
     }).catch(e=>log(`燈${this.slot} TX 失敗 ${label||""}: ${e.message}`));
@@ -147,158 +175,181 @@ class Lamp {
   onNotify(bytes){
     log(`燈${this.slot} RX ${hex(bytes)}`);
     this.rxBuf.push(...bytes);
-    // 依原小程序重組：fe01 + len(2) + cmd(2) + payload，總長 4+len
-    while(this.rxBuf.length >= 4){
-      if(!(this.rxBuf[0]===0xfe && this.rxBuf[1]===0x01)){ this.rxBuf.shift(); continue; }
-      const len = (this.rxBuf[2]<<8) | this.rxBuf[3];
-      if(this.rxBuf.length < 4+len) break;
-      const pkt = this.rxBuf.splice(0, 4+len);
-      this.onPacket(pkt);
+    while(this.rxBuf.length>=4){
+      if(!(this.rxBuf[0]===0xfe&&this.rxBuf[1]===0x01)){this.rxBuf.shift();continue;}
+      const len=(this.rxBuf[2]<<8)|this.rxBuf[3];
+      if(this.rxBuf.length<4+len)break;
+      this.onPacket(this.rxBuf.splice(0,4+len));
     }
   }
   onPacket(pkt){
-    const cmd = hex(pkt.slice(4,6)), payload = pkt.slice(6);
-    if(cmd==="3202") this.onState(payload);
+    const cmd=hex(pkt.slice(4,6)),payload=pkt.slice(6);
+    if(cmd==="3202")this.onState(payload);
     else if(cmd==="5012"){
-      // payload: [02][len][productId ascii][len][version ascii]，len 含長度位元組本身
-      let o=1; const l1=payload[o]; this.productId=String.fromCharCode(...payload.slice(o+1,o+l1)); o+=l1;
-      const l2=payload[o]; const ver=String.fromCharCode(...payload.slice(o+1,o+l2));
+      let o=1;const l1=payload[o];this.productId=String.fromCharCode(...payload.slice(o+1,o+l1));o+=l1;
+      const l2=payload[o];const ver=String.fromCharCode(...payload.slice(o+1,o+l2));
       log(`燈${this.slot} productId=${this.productId} version=V${ver}`);
       updateConnState();
-    } else log(`燈${this.slot} 未處理回報 cmd=${cmd} payload=${hex(payload)}`);
+    }else log(`燈${this.slot} 未處理回報 cmd=${cmd} payload=${hex(payload)}`);
   }
   onState(p){
-    // B0 bits(a1=bit0 開關) B1 B2(低 nibble=c1 模式) B3=d1 亮度 B4-7 定時 onH onM offH offM B8-10 RGB(0-200)
-    this.state = {
-      power: p[0]&1, mode: p[2]&0x0f, brightness: p[3],
-      onH:p[4], onM:p[5], offH:p[6], offM:p[7], r:p[8], g:p[9], b:p[10],
-      bits: [...Array(8)].map((_,i)=>(p[0]>>i)&1),
-      bFields: [p[1]&3,(p[1]>>2)&3,(p[1]>>4)&3,(p[1]>>6)&3],
-      c2: (p[2]>>4)&0x0f,
-      raw: hex(p)
-    };
+    this.state={power:p[0]&1,mode:p[2]&0x0f,brightness:p[3],onH:p[4],onM:p[5],offH:p[6],offM:p[7],r:p[8],g:p[9],b:p[10],
+      bits:[...Array(8)].map((_,i)=>(p[0]>>i)&1),bFields:[p[1]&3,(p[1]>>2)&3,(p[1]>>4)&3,(p[1]>>6)&3],c2:(p[2]>>4)&0x0f,raw:hex(p)};
     log(`燈${this.slot} 狀態 ${JSON.stringify(this.state)}`);
     renderState();
   }
 }
 function clockAscii(){
-  const d=new Date(), p=(n,w)=>String(n).padStart(w,"0");
-  const s = p(d.getFullYear(),4)+p(d.getMonth()+1,2)+p(d.getDate(),2)+p(d.getHours(),2)+p(d.getMinutes(),2)+p(d.getSeconds(),2);
-  return [...s].map(ch=>ch.charCodeAt(0));
+  const d=new Date(),p=(n,w)=>String(n).padStart(w,"0");
+  const s=p(d.getFullYear(),4)+p(d.getMonth()+1,2)+p(d.getDate(),2)+p(d.getHours(),2)+p(d.getMinutes(),2)+p(d.getSeconds(),2);
+  return[...s].map(ch=>ch.charCodeAt(0));
 }
-function float32be(v){
-  const buf=new ArrayBuffer(4); new DataView(buf).setFloat32(0, Math.round(v*100)/100, false);
-  return new Uint8Array(buf);
-}
-
-const lamps=[new Lamp(1), new Lamp(2)];
+const lamps=[new Lamp(1),new Lamp(2)];
 const connected=()=>lamps.filter(l=>l.device?.gatt?.connected);
 async function broadcast(bytes,label){
   const ls=connected();
-  if(!ls.length){ log("尚未連線，指令未送出: "+label); return; }
-  for(const l of ls) await l.send(bytes,label);
+  if(!ls.length){log("尚未連線，指令未送出: "+label);return;}
+  for(const l of ls)await l.send(bytes,label);
 }
 function updateConnState(){
-  $("connState").textContent = connected().map(l=>`燈${l.slot} ${l.productId||l.device.name} 已連線`).join("；") || "未連線";
+  $("connState").textContent=connected().map(l=>`燈${l.slot} ${l.productId||l.device.name} 已連線`).join("；")||"未連線";
+}
+function setRgbUI(r,g,b){
+  $("rRange").value=$("rNum").value=clamp(r,0,200);
+  $("gRange").value=$("gNum").value=clamp(g,0,200);
+  $("bRange").value=$("bNum").value=clamp(b,0,200);
+  updateSwatch();
+}
+function rgbUI(){return[clamp($("rNum").value,0,200),clamp($("gNum").value,0,200),clamp($("bNum").value,0,200)];}
+function updateSwatch(){
+  const[r,g,b]=rgbUI();
+  const R=Math.round(r/200*255),G=Math.round(g/200*255),B=Math.round(b/200*255);
+  $("swatch").style.background=`rgb(${R},${G},${B})`;
+  $("swatch").style.boxShadow=`0 0 34px 6px rgba(${R},${G},${B},.55)`;
+  $("swatchInfo").innerHTML=`目前顏色<br>R${r} G${g} B${b}<br>#${[R,G,B].map(v=>v.toString(16).padStart(2,"0")).join("").toUpperCase()}`;
 }
 function renderState(){
-  $("lampState").innerHTML = connected().map(l=>{
-    const s=l.state; if(!s) return `燈${l.slot}：等待狀態回報…`;
-    const t=(h,m)=>String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");
-    return `燈${l.slot}（${l.productId||"?"}）：${s.power?"開":"關"}，模式 ${s.mode} ${MODES[s.mode-1]||""}，亮度 ${s.brightness}，定時 ${t(s.onH,s.onM)}–${t(s.offH,s.offM)}，RGB ${s.r},${s.g},${s.b}`;
-  }).join("<br>") || "尚無狀態";
+  const t=(h,m)=>String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");
+  $("lampState").innerHTML=connected().map(l=>{
+    const s=l.state;if(!s)return`燈${l.slot}：等待狀態回報…`;
+    return`燈${l.slot}（${l.productId||"?"}）：${s.power?"開":"關"}，模式 ${s.mode} ${MODES[s.mode-1]||(s.mode===0?"隱藏綠燈":"")}，亮度 ${s.brightness}，定時 ${t(s.onH,s.onM)}–${t(s.offH,s.offM)}，RGB ${s.r},${s.g},${s.b}`;
+  }).join("<br>")||"尚無狀態";
   const s=connected()[0]?.state;
   if(s){
-    $("bri").value=s.brightness; $("briVal").textContent=s.brightness;
-    $("onTime").value=String(s.onH).padStart(2,"0")+":"+String(s.onM).padStart(2,"0");
-    $("offTime").value=String(s.offH).padStart(2,"0")+":"+String(s.offM).padStart(2,"0");
-    for(const [id,v] of [["r",s.r],["g",s.g],["b",s.b]]){ $(id).value=v; $(id+"Val").textContent=v; }
-    document.querySelectorAll("#modes button").forEach((btn,i)=>btn.classList.toggle("on", i+1===s.mode));
-    $("powerBtn").classList.toggle("on", !!s.power);
-    $("powerBtn").textContent = s.power ? "開關（目前開）" : "開關（目前關）";
+    $("bri").value=s.brightness;$("briVal").textContent=s.brightness;
+    if(!(s.onH===0&&s.onM===0&&s.offH===0&&s.offM===0)){
+      $("onH").value=s.onH;$("onM").value=s.onM;$("offH").value=s.offH;$("offM").value=s.offM;
+    }
+    setRgbUI(s.r,s.g,s.b);
+    document.querySelectorAll("#modes button").forEach(btn=>btn.classList.toggle("on",+btn.dataset.mode===s.mode));
+    $("powerBtn").classList.toggle("on",!!s.power);
+    $("powerBtn").textContent=s.power?"⏻ 開關（目前開）":"⏻ 開關（目前關）";
   }
 }
-
 $("conn1").onclick=()=>lamps[0].connect().catch(e=>log("燈1 連線失敗: "+e.message));
 $("conn2").onclick=()=>lamps[1].connect().catch(e=>log("燈2 連線失敗: "+e.message));
+$("nowOn").onclick=async()=>{
+  log("[馬上開燈] 定時 00:00-00:00 + 開燈");
+  await broadcast(uart("d2",[0,0,0,0]),"d2 停用定時");
+  await broadcast(uart("a1",[1]),"a1 開燈");
+};
+$("restoreTimer").onclick=async()=>{
+  const oh=clamp($("onH").value,0,23),om=clamp($("onM").value,0,59),fh=clamp($("offH").value,0,23),fm=clamp($("offM").value,0,59);
+  log(`[恢復定時] ${oh}:${om}-${fh}:${fm}`);
+  await broadcast(uart("d2",[oh,om,fh,fm]),"d2 恢復定時");
+};
 $("powerBtn").onclick=()=>{
   const cur=connected()[0]?.state?.power;
-  broadcast(uart("a1",[cur?0:1]), "a1 開關");
+  broadcast(uart("a1",[cur?0:1]),"a1 開關");
 };
 MODES.forEach((name,i)=>{
   const btn=document.createElement("button");
-  btn.textContent=`${i+1} ${name}`;
-  btn.onclick=()=>broadcast(uart("c1",[i+1]), "c1 模式 "+name);
+  btn.textContent=`${i+1}\n${name}`;btn.dataset.mode=i+1;
+  btn.onclick=()=>broadcast(uart("c1",[i+1]),"c1 模式 "+name);
   $("modes").appendChild(btn);
 });
-$("bri").onchange=e=>{ $("briVal").textContent=e.target.value; broadcast(uart("d1",[+e.target.value]), "d1 亮度"); };
+const hiddenBtn=document.createElement("button");
+hiddenBtn.textContent="0\n隱藏綠燈";hiddenBtn.dataset.mode=0;
+hiddenBtn.onclick=()=>broadcast(uart("c1",[0]),"c1 模式0 隱藏綠燈");
+$("modes").appendChild(hiddenBtn);
+$("bri").onchange=e=>{$("briVal").textContent=e.target.value;broadcast(uart("d1",[+e.target.value]),"d1 亮度");};
 $("bri").oninput=e=>$("briVal").textContent=e.target.value;
-function timerBytes(){
-  const [oh,om]=$("onTime").value.split(":").map(Number);
-  const [fh,fm]=$("offTime").value.split(":").map(Number);
-  return uart("d2",[oh,om,fh,fm]);
-}
-$("sendTimer").onclick=()=>broadcast(timerBytes(), "d2 定時");
-for(const id of ["r","g","b"]) $(id).oninput=e=>$(id+"Val").textContent=e.target.value;
-$("sendRgb").onclick=()=>broadcast(uart("d6",[+$("r").value,+$("g").value,+$("b").value]), "d6 調色");
-$("copyLog").onclick=()=>navigator.clipboard.writeText(logEl.textContent);
-$("dlLog").onclick=()=>{
-  const blob=new Blob([logEl.textContent],{type:"text/plain"});
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);
-  a.download="aquarium_log_"+new Date().toISOString().replace(/[:.]/g,"-")+".txt";
-  a.click(); URL.revokeObjectURL(a.href);
+$("sendTimer").onclick=()=>{
+  const oh=clamp($("onH").value,0,23),om=clamp($("onM").value,0,59),fh=clamp($("offH").value,0,23),fm=clamp($("offM").value,0,59);
+  broadcast(uart("d2",[oh,om,fh,fm]),"d2 定時");
 };
+for(const ch of["r","g","b"]){
+  $(ch+"Range").oninput=e=>{$(ch+"Num").value=e.target.value;updateSwatch();};
+  $(ch+"Num").oninput=e=>{$(ch+"Range").value=clamp(e.target.value,0,200);updateSwatch();};
+}
+$("sendRgb").onclick=()=>{const[r,g,b]=rgbUI();broadcast(uart("d6",[r,g,b]),"d6 調色");};
+document.querySelectorAll("[data-rgb]").forEach(btn=>{
+  btn.onclick=()=>{const[r,g,b]=btn.dataset.rgb.split(",").map(Number);setRgbUI(r,g,b);broadcast(uart("d6",[r,g,b]),"d6 調色");};
+});
+updateSwatch();
 
-// 實驗區
-for(const id of ["fr","fg","fb"]) $(id).oninput=e=>$(id+"Val").textContent=e.target.value;
+const PROF_KEY="aquarium-v4-profiles";
+const loadProfs=()=>JSON.parse(localStorage.getItem(PROF_KEY)||"[]");
+function renderProfs(){
+  $("profList").innerHTML="";
+  loadProfs().forEach((p,i)=>{
+    const btn=document.createElement("button");
+    btn.textContent=`套用 ${p.name}（模式${p.mode} 亮度${p.brightness} RGB ${p.r},${p.g},${p.b} 定時 ${p.onTime}-${p.offTime}）`;
+    btn.onclick=async()=>{
+      await broadcast(uart("a1",[1]),"a1 開燈");
+      await broadcast(uart("c1",[p.mode]),"c1 模式");
+      await broadcast(uart("d1",[p.brightness]),"d1 亮度");
+      await broadcast(uart("d6",[p.r,p.g,p.b]),"d6 調色");
+      if($("profTimer").checked){
+        const[oh,om]=p.onTime.split(":").map(Number),[fh,fm]=p.offTime.split(":").map(Number);
+        await broadcast(uart("d2",[oh,om,fh,fm]),"d2 定時");
+      }
+    };
+    const del=document.createElement("button");del.textContent="刪除";
+    del.onclick=()=>{const a=loadProfs();a.splice(i,1);localStorage.setItem(PROF_KEY,JSON.stringify(a));renderProfs();};
+    $("profList").append(btn," ",del,document.createElement("br"));
+  });
+}
+$("saveProf").onclick=()=>{
+  const s=connected()[0]?.state,[r,g,b]=rgbUI();
+  const prof={name:$("profName").value||"未命名",mode:s?.mode??11,brightness:+$("bri").value,r,g,b,
+    onTime:`${clamp($("onH").value,0,23)}:${String(clamp($("onM").value,0,59)).padStart(2,"0")}`,
+    offTime:`${clamp($("offH").value,0,23)}:${String(clamp($("offM").value,0,59)).padStart(2,"0")}`};
+  const a=loadProfs();a.push(prof);localStorage.setItem(PROF_KEY,JSON.stringify(a));renderProfs();
+  log("已儲存設定檔 "+JSON.stringify(prof));
+};
+renderProfs();
+
 async function queryState(label){
-  await broadcast(frame("3004",[]), "3004 查狀態"+(label?" "+label:""));
+  await broadcast(frame("3004",[]),"3004 查狀態"+(label?" "+label:""));
   await sleep(600);
 }
-$("sendFineRgb").onclick=async ()=>{
-  log(`[實驗] RGB 細調 ${$("fr").value},${$("fg").value},${$("fb").value}`);
-  await broadcast(uart("d6",[+$("fr").value,+$("fg").value,+$("fb").value]),"d6 細調RGB");
-  await queryState("細調後");
-};
-$("bri0").onclick=async ()=>{
-  log("[實驗] 亮度 0");
-  await broadcast(uart("d1",[0]),"d1 亮度0");
-  await queryState("亮度0後");
-};
-$("briRestore").onclick=async ()=>{
-  await broadcast(uart("d1",[4]),"d1 亮度4");
-  await queryState("亮度還原後");
-};
+$("bri0").onclick=async()=>{log("[實驗] 亮度 0");await broadcast(uart("d1",[0]),"d1 亮度0");await queryState("亮度0後");};
+$("briRestore").onclick=async()=>{await broadcast(uart("d1",[4]),"d1 亮度4");await queryState("亮度還原後");};
 let probeSnapshot=null;
-async function probe(op, value, label){
+async function probe(op,value,label){
   const s=connected()[0]?.state;
-  if(s && !probeSnapshot) probeSnapshot={...s};
+  if(s&&!probeSnapshot)probeSnapshot={...s};
   log(`[探測] ${label} 測前=${JSON.stringify(s)}`);
   await broadcast(uart(op,[value]),`探測 ${label}`);
   await queryState(label+"後");
   log(`[探測] ${label} 測後=${JSON.stringify(connected()[0]?.state)}`);
 }
 const PROBES=[
-  ["a2",1,"a2=1"],["a3",1,"a3=1"],["a4",1,"a4=1"],["a5",1,"a5=1"],
-  ["a6",1,"a6=1"],["a7",1,"a7=1"],["a8",1,"a8=1"],
-  ["b1",1,"b1=1"],["b2",1,"b2=1"],["b3",1,"b3=1"],["b4",1,"b4=1"],
-  ["c2",1,"c2=1"],["c1",0,"c1 模式0"],["c1",12,"c1 模式12"],
   ["c1",13,"c1 模式13"],["c1",14,"c1 模式14"],["c1",15,"c1 模式15"],
   ["c2",2,"c2=2"],["c2",15,"c2=15"],
   ["b1",3,"b1=3"],["b2",3,"b2=3"],["b3",3,"b3=3"],["b4",3,"b4=3"],
   ["d3",1,"d3=1"],["d4",1,"d4=1"],["d5",1,"d5=1"],
   ["d7",1,"d7=1"],["d8",1,"d8=1"],["d9",1,"d9=1"],["d10",1,"d10=1"]
 ];
-for(const [op,val,label] of PROBES){
-  const btn=document.createElement("button");
-  btn.textContent=label;
+for(const[op,val,label]of PROBES){
+  const btn=document.createElement("button");btn.textContent=label;
   btn.onclick=()=>probe(op,val,label);
-  $("probeBtns").append(btn," ");
+  $("probeBtns").appendChild(btn);
 }
-$("probeRestore").onclick=async ()=>{
+$("probeRestore").onclick=async()=>{
   const s=probeSnapshot;
-  if(!s){ log("尚無探測前快照"); return; }
+  if(!s){log("尚無探測前快照");return;}
   log("[探測] 還原快照 "+JSON.stringify(s));
   await broadcast(uart("a1",[s.power]),"a1 還原");
   await broadcast(uart("c1",[s.mode]),"c1 還原");
@@ -308,44 +359,15 @@ $("probeRestore").onclick=async ()=>{
   await queryState("還原後");
   probeSnapshot=null;
 };
-
-// 設定檔：套用順序 開燈 -> 模式 -> 亮度 -> 調色 -> (可選)定時
-const PROF_KEY="aquarium-v3-profiles";
-const loadProfs=()=>JSON.parse(localStorage.getItem(PROF_KEY)||"[]");
-function renderProfs(){
-  $("profList").innerHTML="";
-  loadProfs().forEach((p,i)=>{
-    const btn=document.createElement("button");
-    btn.textContent=`套用 ${p.name}（模式${p.mode} 亮度${p.brightness} RGB ${p.r},${p.g},${p.b} 定時 ${p.onTime}-${p.offTime}）`;
-    btn.onclick=async ()=>{
-      await broadcast(uart("a1",[1]),"a1 開燈");
-      await broadcast(uart("c1",[p.mode]),"c1 模式");
-      await broadcast(uart("d1",[p.brightness]),"d1 亮度");
-      await broadcast(uart("d6",[p.r,p.g,p.b]),"d6 調色");
-      if($("profTimer").checked){
-        const [oh,om]=p.onTime.split(":").map(Number), [fh,fm]=p.offTime.split(":").map(Number);
-        await broadcast(uart("d2",[oh,om,fh,fm]),"d2 定時");
-      }
-    };
-    const del=document.createElement("button");
-    del.textContent="刪除";
-    del.onclick=()=>{ const a=loadProfs(); a.splice(i,1); localStorage.setItem(PROF_KEY,JSON.stringify(a)); renderProfs(); };
-    $("profList").append(btn,del,document.createElement("br"));
-  });
-}
-$("saveProf").onclick=()=>{
-  const s=connected()[0]?.state;
-  const prof={
-    name:$("profName").value||"未命名",
-    mode:s?.mode||11, brightness:+$("bri").value,
-    r:+$("r").value, g:+$("g").value, b:+$("b").value,
-    onTime:$("onTime").value, offTime:$("offTime").value
-  };
-  const a=loadProfs(); a.push(prof); localStorage.setItem(PROF_KEY,JSON.stringify(a)); renderProfs();
-  log("已儲存設定檔 "+JSON.stringify(prof));
+$("copyLog").onclick=()=>navigator.clipboard.writeText(logEl.textContent);
+$("dlLog").onclick=()=>{
+  const blob=new Blob([logEl.textContent],{type:"text/plain"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="aquarium_log_"+new Date().toISOString().replace(/[:.]/g,"-")+".txt";
+  a.click();URL.revokeObjectURL(a.href);
 };
-renderProfs();
-if(!navigator.bluetooth) log("此瀏覽器不支援 Web Bluetooth，請用 Chrome/Edge 或 iOS 的 Bluefy 等支援 BLE 的瀏覽器。");
+if(!navigator.bluetooth)log("此瀏覽器不支援 Web Bluetooth，請用 Chrome/Edge 或 iOS 的 Bluefy 等支援 BLE 的瀏覽器。");
 </script>
 </body>
 </html>
